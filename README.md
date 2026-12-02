@@ -1,6 +1,6 @@
 # Realm Database Registry config demo
 
-[`.env.test`](.env.test) shows a proposed deployment config for the **Realm Database Registry**, grouped into three sections: connection hosts, named instance endpoints, and defaults by realm. `app-layer-1` is the app-layer default; `acme-1` shows how to configure dedicated endpoints for a customer without adding a host to `DB_HOSTS`.
+[`.env.test`](.env.test) shows a proposed deployment config for the **Realm Database Registry**, grouped into three sections: connection hosts, named instance endpoints, and defaults by realm. `app-layer-1` is the app-layer default; `acme-1` and `acme-2` show how to configure separate customer instances without adding hosts to `DB_HOSTS`.
 
 From this directory (Go 1.25.14 or newer):
 
@@ -12,6 +12,8 @@ The demo loads `.env.test` automatically. Environment variables already set in t
 
 ```text
 pool configured: app-layer-1 (max_conns=200; not connected)
+…
+instance endpoint: acme-2 / APP_LAYER -> acme-2.example.invalid:1234
 …
 instance endpoint: circuit-1 / APP_LAYER -> 1.2.3.4:1234
 …
@@ -34,6 +36,19 @@ Start in [`internal/demo/config.go`](internal/demo/config.go):
 The app turns `app-layer-1` into `APP_LAYER_1` and passes `DB_HOST_APP_LAYER_1_` to `envconfig.PrefixLookuper`. The library then parses the `hostConfig` tags, including the numeric `PORT` and `MAX_CONNS`. For named instance endpoints, the dynamic `DB_INSTANCE_<NAME>_` prefix combines with a nested tag such as `env:",prefix=APP_LAYER_"`; the `HOST` field reads `DB_INSTANCE_CIRCUIT_1_APP_LAYER_HOST`.
 
 **Try it live:** change `DEFAULT_DB_INSTANCE_APP_LAYER` to `circuit-1` and rerun. The default instance changes, both endpoints stay configured, and `DEFAULT_DB_HOST_APP_LAYER` stays `app-layer-1`.
+
+## Look up a client by instance and realm
+
+Use the instance name (`acme-2`), not its environment-variable spelling (`ACME_2`), and specify which realm you need. For example, an application could expose this API:
+
+```go
+// Proposed API; not implemented by this demo.
+db, err := registry.ClientForInstance(ctx, "acme-2", AppLayer)
+```
+
+That selects `DB_INSTANCE_ACME_2_APP_LAYER_HOST` and `DB_INSTANCE_ACME_2_APP_LAYER_PORT`, which resolve to `acme-2.example.invalid:1234` in `.env.test`. The demo resolves the address only; opening or reusing a connection pool also requires the database name and credentials, supplied separately.
+
+Use `DEFAULT_DB_INSTANCE_APP_LAYER` only when no instance was specified. If the caller explicitly requests an unknown instance or a realm it doesn't have, return an error rather than connecting to the default database.
 
 ## Naming decisions to discuss
 
